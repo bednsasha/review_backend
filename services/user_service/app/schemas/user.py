@@ -23,3 +23,8 @@ class UserLogin(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     email: EmailStr
     password: str 
+    
+class TokenResponse(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    access_token: str
+    token_type: str
