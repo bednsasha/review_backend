@@ -8,6 +8,10 @@ class Settings(BaseSettings):
     secret_key: str
     algorithm: str = "HS256"
     catalog_service_url: str = "http://127.0.0.1:8001"
+    rabbitmq_host: str = "localhost"
+    rabbitmq_port: int = 5672
+    rabbitmq_user: str = "coursework"
+    rabbitmq_password: str = "coursework_pass"
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

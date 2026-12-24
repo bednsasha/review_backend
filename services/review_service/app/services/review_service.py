@@ -1,6 +1,6 @@
 
 import uuid
-
+from app.services.outbox_service import add_outbox_event
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
@@ -31,12 +31,6 @@ def create_review(
 
     check_media_item(media_item_id, access_token)
 
-    if existing_review:
-        raise HTTPException(
-            status_code=409,
-            detail="Вы уже оставили рецензию на это произведение"
-        )
-
     new_review = Review(
         user_id=user_id,
         media_item_id=media_item_id,
@@ -46,8 +40,23 @@ def create_review(
 
     try:
         db.add(new_review)
+        db.flush()
+
+        add_outbox_event(
+            db,
+            "ReviewCreated",
+            {
+                "review_id": str(new_review.id),
+                "user_id": str(user_id),
+                "media_item_id": str(media_item_id),
+                "rating": new_review.rating,
+                "text": new_review.text
+            }
+        )
+
         db.commit()
         db.refresh(new_review)
+
     except IntegrityError:
         db.rollback()
         raise HTTPException(
@@ -113,6 +122,8 @@ def update_review(
     update_data = review_data.model_dump(exclude_unset=True)
 
     try:
+        old_rating = review.rating
+        old_text = review.text
         history_record = ReviewHistory(
             review_id=review.id,
             user_id=review.user_id,
@@ -126,7 +137,21 @@ def update_review(
 
         for field, value in update_data.items():
             setattr(review, field, value)
+        db.flush()
 
+        add_outbox_event(
+            db,
+            "ReviewUpdated",
+            {
+                "review_id": str(review.id),
+                "user_id": str(user_id),
+                "media_item_id": str(review.media_item_id),
+                "old_rating": old_rating,
+                "new_rating": review.rating,
+                "old_text": old_text,
+                "new_text": review.text
+            }
+        )
         db.commit()
         db.refresh(review)
 
@@ -162,7 +187,17 @@ def delete_review(
             text=review.text,
             action="deleted"
         )
-
+        add_outbox_event(
+            db,
+            "ReviewDeleted",
+            {
+                "review_id": str(review.id),
+                "user_id": str(user_id),
+                "media_item_id": str(review.media_item_id),
+                "rating": review.rating,
+                "text": review.text
+            }
+        )
         db.add(history_record)
         db.delete(review)
         db.commit()
