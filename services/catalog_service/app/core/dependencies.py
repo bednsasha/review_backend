@@ -1,3 +1,4 @@
+
 import uuid
 import jwt
 
@@ -22,18 +23,20 @@ def get_current_user(
             algorithms=[settings.algorithm]
         )
 
-        user_id = uuid.UUID(payload.get("sub"))
+        user_id = payload.get("sub")
         role = payload.get("role")
 
-        if not role:
-            raise ValueError("Role is missing")
-
+        if not user_id or role not in ("user", "admin"):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Недействительный токен"
+            )
         return {
-            "id": user_id,
+            "id": uuid.UUID(user_id),
             "role": role
         }
 
-    except (jwt.PyJWTError, ValueError, TypeError, AttributeError):
+    except (jwt.PyJWTError, ValueError, TypeError):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Недействительный токен"
@@ -46,7 +49,7 @@ def get_current_admin(
     if current_user["role"] != "admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Недостаточно прав для выполнения операции"
+            detail="Недостаточно прав"
         )
 
     return current_user

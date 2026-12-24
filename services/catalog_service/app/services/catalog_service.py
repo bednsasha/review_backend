@@ -13,12 +13,13 @@ def get_media_items(db: Session) -> list[MediaItem]:
     return db.query(MediaItem).order_by(MediaItem.title).all()
 
 
-def get_media_item(media_item_id: uuid.UUID, db: Session) -> MediaItem:
-    media_item = (
-        db.query(MediaItem)
-        .filter(MediaItem.id == media_item_id)
-        .first()
-    )
+def get_media_item(
+    media_item_id: uuid.UUID,
+    db: Session
+) -> MediaItem:
+    media_item = db.query(MediaItem).filter(
+        MediaItem.id == media_item_id
+    ).first()
 
     if not media_item:
         raise HTTPException(
@@ -29,14 +30,19 @@ def get_media_item(media_item_id: uuid.UUID, db: Session) -> MediaItem:
     return media_item
 
 
-def get_genres_by_ids(genre_ids: list[uuid.UUID], db: Session) -> list[Genre]:
+def get_genres_by_ids(
+    genre_ids: list[uuid.UUID],
+    db: Session
+) -> list[Genre]:
     if len(genre_ids) != len(set(genre_ids)):
         raise HTTPException(
             status_code=422,
             detail="Список жанров содержит повторяющиеся ID"
         )
 
-    genres = db.query(Genre).filter(Genre.id.in_(genre_ids)).all()
+    genres = db.query(Genre).filter(
+        Genre.id.in_(genre_ids)
+    ).all()
 
     if len(genres) != len(genre_ids):
         raise HTTPException(
@@ -62,9 +68,13 @@ def create_media_item(
         genres=genres
     )
 
-    db.add(new_media_item)
-    db.commit()
-    db.refresh(new_media_item)
+    try:
+        db.add(new_media_item)
+        db.commit()
+        db.refresh(new_media_item)
+    except Exception:
+        db.rollback()
+        raise
 
     return new_media_item
 
@@ -89,21 +99,39 @@ def update_media_item(
         genre_ids = update_data.pop("genre_ids")
 
         if genre_ids is None:
-            media_item.genres = []
-        else:
+            raise HTTPException(
+                status_code=422,
+                detail="Поле genre_ids не может быть null"
+            )
+
+        try:
             media_item.genres = get_genres_by_ids(genre_ids, db)
+        except Exception:
+            db.rollback()
+            raise
 
-    for field, value in update_data.items():
-        setattr(media_item, field, value)
+    try:
+        for field, value in update_data.items():
+            setattr(media_item, field, value)
 
-    db.commit()
-    db.refresh(media_item)
+        db.commit()
+        db.refresh(media_item)
+    except Exception:
+        db.rollback()
+        raise
 
     return media_item
 
 
-def delete_media_item(media_item_id: uuid.UUID, db: Session) -> None:
+def delete_media_item(
+    media_item_id: uuid.UUID,
+    db: Session
+) -> None:
     media_item = get_media_item(media_item_id, db)
 
-    db.delete(media_item)
-    db.commit()
+    try:
+        db.delete(media_item)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
