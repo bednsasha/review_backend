@@ -12,3 +12,4 @@ class RecommendationResponse(BaseModel):
     type: str
     genres: list[dict]
     recommendation_score: float
+    recommendation_type: str

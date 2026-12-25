@@ -1,10 +1,17 @@
+
 import uuid
 
 from sqlalchemy.orm import Session
+import json
+import redis
 
+from app.core.redis import redis_client
 from app.models import GenrePreference
 from app.services.catalog_client import get_catalog
-from app.services.review_client import get_user_reviews
+from app.services.review_client import (
+    get_user_reviews,
+    get_all_media_ratings
+)
 
 
 def get_recommendations(
@@ -14,34 +21,41 @@ def get_recommendations(
     limit: int = 10
 ) -> list[dict]:
 
-    # Получаем предпочтения пользователя
+    cache_key = f"recommendations:{user_id}:{limit}"
+
+    try:
+        cached_result = redis_client.get(cache_key)
+
+        if cached_result is not None:
+            return json.loads(cached_result)
+
+
+    except (redis.RedisError, json.JSONDecodeError):
+        print("CACHE ERROR")
+
     preferences = db.query(GenrePreference).filter(
         GenrePreference.user_id == user_id
     ).all()
-
-    if not preferences:
-        return []
-
     preference_scores = {
         str(preference.genre_id): preference.preference_score
         for preference in preferences
     }
 
-    # Получаем каталог и рецензии пользователя
     catalog = get_catalog(access_token)
     user_reviews = get_user_reviews(access_token)
+    media_ratings = get_all_media_ratings(access_token)
 
     reviewed_items = {
         str(review["media_item_id"])
         for review in user_reviews
     }
 
-    recommendations = []
+    personalized = []
+    popular = []
 
     for item in catalog:
         item_id = str(item["id"])
 
-        # Исключаем уже оценённые произведения
         if item_id in reviewed_items:
             continue
 
@@ -53,29 +67,68 @@ def get_recommendations(
         if not genre_ids:
             continue
 
-        # Рассчитываем соответствие жанрам
+        if any(
+            preference_scores.get(genre_id, 0) < 0
+            for genre_id in genre_ids
+        ):
+            continue
+
         scores = [
             preference_scores[genre_id]
             for genre_id in genre_ids
-            if genre_id in preference_scores
+            if preference_scores.get(genre_id, 0) > 0
         ]
 
-        if not scores:
-            continue
+        rating_data = media_ratings.get(item_id, {})
+        average_rating = rating_data.get("average_rating") or 0
+        reviews_count = rating_data.get("reviews_count", 0)
 
-        genre_score = sum(scores) / len(scores)
+        if scores:
+            genre_score = sum(scores) / len(scores)
 
-        if genre_score <= 0:
-            continue
+            personalized.append({
+                **item,
+                "recommendation_score": round(genre_score, 3),
+                "recommendation_type": "personalized"
+            })
 
-        recommendations.append({
-            **item,
-            "recommendation_score": round(genre_score, 3)
-        })
+        elif reviews_count > 0:
+            popular.append({
+                **item,
+                "recommendation_score": round(float(average_rating), 3),
+                "recommendation_type": "popular",
+                "_reviews_count": reviews_count
+            })
 
-    recommendations.sort(
+    personalized.sort(
         key=lambda item: item["recommendation_score"],
         reverse=True
     )
 
-    return recommendations[:limit]
+    popular.sort(
+        key=lambda item: (
+            item["_reviews_count"],
+            item["recommendation_score"]
+        ),
+        reverse=True
+    )
+
+    recommendations = personalized[:limit]
+
+    remaining = limit - len(recommendations)
+
+    recommendations.extend(popular[:remaining])
+
+    for item in recommendations:
+        item.pop("_reviews_count", None)
+
+    try:
+        redis_client.setex(
+            cache_key,
+            300,
+            json.dumps(recommendations, ensure_ascii=False)
+        )
+    except redis.RedisError:
+        pass
+
+    return recommendations

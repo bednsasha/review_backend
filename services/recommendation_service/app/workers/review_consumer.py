@@ -2,7 +2,7 @@
 import json
 import uuid
 from collections import defaultdict
-
+from app.core.redis import invalidate_user_recommendations
 import pika
 from sqlalchemy.orm import Session
 
@@ -48,7 +48,6 @@ def recalculate_preferences(
         for preference in preferences
     }
 
-    
     for genre_id, scores in genre_scores.items():
         average_score = sum(scores) / len(scores)
 
@@ -81,16 +80,17 @@ def process_event(
     event_type = message["event_type"]
     data = message["data"]
 
+    review_id = uuid.UUID(data["review_id"])
+    user_id = uuid.UUID(data["user_id"])
+
     processed = db.query(ProcessedEvent).filter(
         ProcessedEvent.event_id == event_id
     ).first()
 
     if processed:
+        invalidate_user_recommendations(str(user_id))
         print(f"Duplicate event skipped: {event_id}")
         return
-
-    review_id = uuid.UUID(data["review_id"])
-    user_id = uuid.UUID(data["user_id"])
 
     if event_type == "ReviewCreated":
         signal = ReviewSignal(
@@ -142,6 +142,8 @@ def process_event(
     )
 
     db.commit()
+
+    invalidate_user_recommendations(str(user_id))
 
     print(
         f"Event processed: {event_type}, "

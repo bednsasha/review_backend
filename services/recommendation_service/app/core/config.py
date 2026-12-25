@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     rabbitmq_user: str = "coursework"
     rabbitmq_password: str = "coursework_pass"
     review_service_url: str = "http://127.0.0.1:8002"
+    redis_url: str = "redis://localhost:6380/0"
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

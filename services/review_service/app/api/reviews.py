@@ -136,3 +136,10 @@ def read_media_rating(
         media_item_id,
         db
     )
+
+@router.get("/ratings")
+def read_all_media_ratings(
+    current_user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    return review_service.get_all_media_ratings(db)

@@ -242,3 +242,20 @@ def get_media_rating(
         if average_rating is not None else None,
         "reviews_count": reviews_count
     }
+
+def get_all_media_ratings(db: Session) -> dict:
+    results = db.query(
+        Review.media_item_id,
+        func.avg(Review.rating),
+        func.count(Review.id)
+    ).group_by(
+        Review.media_item_id
+    ).all()
+
+    return {
+        str(media_item_id): {
+            "average_rating": round(float(average_rating), 2),
+            "reviews_count": reviews_count
+        }
+        for media_item_id, average_rating, reviews_count in results
+    }
