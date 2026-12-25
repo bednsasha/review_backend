@@ -9,7 +9,7 @@ from app.core.config import settings
 def check_media_item(
     media_item_id: uuid.UUID,
     access_token: str
-) -> None:
+) -> list[str]:
     url = (
         f"{settings.catalog_service_url}/catalog/{media_item_id}"
     )
@@ -46,3 +46,10 @@ def check_media_item(
             status_code=503,
             detail="Ошибка при обращении к сервису каталога"
         )
+
+    media_item = response.json()
+
+    return [
+        str(genre["id"])
+        for genre in media_item["genres"]
+    ]

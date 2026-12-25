@@ -11,6 +11,7 @@ from app.models.review_history import ReviewHistory
 from app.schemas.review import ReviewCreate, ReviewUpdate
 
 
+
 def create_review(
     user_id: uuid.UUID,
     media_item_id: uuid.UUID,
@@ -29,7 +30,7 @@ def create_review(
             detail="Вы уже оставили рецензию на это произведение"
         )
 
-    check_media_item(media_item_id, access_token)
+    genre_ids = check_media_item(media_item_id, access_token)
 
     new_review = Review(
         user_id=user_id,
@@ -50,7 +51,8 @@ def create_review(
                 "user_id": str(user_id),
                 "media_item_id": str(media_item_id),
                 "rating": new_review.rating,
-                "text": new_review.text
+                "text": new_review.text,
+                "genre_ids": genre_ids
             }
         )
 
@@ -71,6 +73,7 @@ def create_review(
         )
 
     return new_review
+
 
 
 def get_review(review_id: uuid.UUID, db: Session) -> Review:
